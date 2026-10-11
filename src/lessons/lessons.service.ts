@@ -15,6 +15,7 @@ import {
   EnrollmentStatus,
   LessonStatus,
   MediaProvider,
+  MediaStatus,
   MediaType,
   UserRole,
 } from '../../generated/prisma/enums.js';
@@ -24,11 +25,19 @@ import { CreateLessonDto } from './dto/create-lesson.dto.js';
 import { UpdateLessonDto } from './dto/update-lesson.dto.js';
 import { QueryLessonsDto } from './dto/query-lessons.dto.js';
 import {
+  hlsPrefix,
+  VideoProcessingService,
+} from './video-processing.service.js';
+import {
   CreateVideoUploadUrlDto,
   SaveVideoDto,
 } from './dto/lesson-video.dto.js';
 
-const UPLOAD_URL_TTL = 60 * 60; 
+const UPLOAD_URL_TTL = 60 * 60;
+// The player loads the playlist once and reads segments from it until the
+// video ends, so their URLs must outlive any lesson. A segment is encrypted:
+// its URL is of no use without the key, which only this API hands out.
+const SEGMENT_URL_TTL = 12 * 60 * 60;
 
 // Used by the list: leaves out the lesson body and the video.
 const lessonSummarySelect = {
@@ -51,8 +60,15 @@ const lessonDetailSelect = {
   videoId: true,
   videoType: true,
   mediaId: true,
+  media: { select: { status: true } },
   course: { select: { id: true, title: true } },
 } satisfies Prisma.LessonSelect;
+
+// Never leave the server with a media row.
+const mediaSecrets = {
+  hlsKey: true,
+  hlsPlaylist: true,
+} satisfies Prisma.MediaOmit;
 
 @Injectable()
 export class LessonsService {
@@ -61,6 +77,7 @@ export class LessonsService {
   constructor(
     private readonly prismaService: PrismaService,
     private readonly storageService: StorageService,
+    private readonly videoProcessingService: VideoProcessingService,
   ) {}
 
   async create(createLessonDto: CreateLessonDto, user: AuthUser) {
@@ -83,7 +100,7 @@ export class LessonsService {
       select: lessonDetailSelect,
     });
 
-    return { message: 'Lesson created successfully', lesson };
+    return { message: 'تم إنشاء الدرس بنجاح', lesson };
   }
 
   async findAll(query: QueryLessonsDto, user: AuthUser) {
@@ -148,7 +165,7 @@ export class LessonsService {
     });
 
     if (!lesson) {
-      throw new NotFoundException(`Lesson #${id} not found`);
+      throw new NotFoundException(`الدرس رقم ${id} غير موجود`);
     }
 
     // The lesson body and video are only for students enrolled in its course.
@@ -162,12 +179,13 @@ export class LessonsService {
         select: { id: true },
       });
       if (!enrollment) {
-        throw new ForbiddenException('You are not enrolled in this course');
+        throw new ForbiddenException('أنت غير مسجل في هذا الكورس');
       }
     }
 
     // Backblaze videos are private and never linked to directly: the player
-    // loads them from this API (a path relative to the API base URL).
+    // loads an HLS playlist from this API (a path relative to the API base
+    // URL), which only works for the logged-in user.
     if (lesson.videoType === MediaProvider.BACKBLAZE && lesson.videoId) {
       lesson.videoUrl = `/lessons/${lesson.id}/video`;
     }
@@ -175,20 +193,57 @@ export class LessonsService {
     return lesson;
   }
 
-  // Opens the lesson's video for streaming. `range` is the request's Range
-  // header, which the player sends to seek.
-  async openVideo(id: number, user: AuthUser, range?: string) {
+  // The HLS playlist of the lesson's video. Its segments are signed URLs, so
+  // the player reads them straight from Backblaze and not through this
+  // server; the key to decrypt them comes from getVideoKey().
+  async getVideoPlaylist(id: number, user: AuthUser) {
+    const video = await this.findReadyVideo(id, user);
+
+    const prefix = hlsPrefix(video.key);
+    const lines = video.playlist.split('\n').map(async (line) => {
+      const segment = line.trim();
+      return segment && !segment.startsWith('#')
+        ? this.storageService.getDownloadUrl(prefix + segment, SEGMENT_URL_TTL)
+        : line;
+    });
+    return (await Promise.all(lines)).join('\n');
+  }
+
+  // The AES-128 key the player decrypts the segments with.
+  async getVideoKey(id: number, user: AuthUser) {
+    return (await this.findReadyVideo(id, user)).hlsKey;
+  }
+
+  private async findReadyVideo(id: number, user: AuthUser) {
     // Applies the same access rules as reading the lesson.
     const lesson = await this.findOne(id, user);
-    if (lesson.videoType !== MediaProvider.BACKBLAZE || !lesson.videoId) {
-      throw new NotFoundException(`Lesson #${id} has no video`);
+    if (
+      lesson.videoType !== MediaProvider.BACKBLAZE ||
+      !lesson.videoId ||
+      !lesson.mediaId
+    ) {
+      throw new NotFoundException(`الدرس رقم ${id} لا يحتوي على فيديو`);
     }
 
-    const video = await this.storageService.read(lesson.videoId, range);
-    if (!video) {
-      throw new NotFoundException(`Lesson #${id} has no video`);
+    const media = await this.prismaService.media.findUnique({
+      where: { id: lesson.mediaId },
+      select: { status: true, hlsKey: true, hlsPlaylist: true },
+    });
+    if (media?.status === MediaStatus.FAILED) {
+      throw new ConflictException('تعذرت معالجة الفيديو');
     }
-    return video;
+    if (
+      media?.status !== MediaStatus.READY ||
+      !media.hlsKey ||
+      !media.hlsPlaylist
+    ) {
+      throw new ConflictException('الفيديو ما زال قيد المعالجة');
+    }
+    return {
+      key: lesson.videoId,
+      hlsKey: media.hlsKey,
+      playlist: media.hlsPlaylist,
+    };
   }
 
   // Step 1 of a video upload: the browser PUTs the file straight to Backblaze
@@ -226,35 +281,51 @@ export class LessonsService {
       (user.role !== UserRole.SUPER_ADMIN &&
         tenantId !== this.requireTenantId(user))
     ) {
-      throw new BadRequestException('This key is not valid');
+      throw new BadRequestException('هذا المفتاح غير صالح');
     }
 
     const file = await this.storageService.head(dto.key);
     if (!file?.size) {
-      throw new BadRequestException('The video has not been uploaded yet');
+      throw new BadRequestException('لم يتم رفع الفيديو بعد');
     }
 
     // Saving the same upload twice returns the same row.
-    const media =
-      (await this.prismaService.media.findFirst({
-        where: { tenantId, publicId: dto.key },
-      })) ??
-      (await this.prismaService.media.create({
-        data: {
-          tenantId,
-          type: MediaType.VIDEO,
-          provider: MediaProvider.BACKBLAZE,
-          url: this.storageService.objectUrl(dto.key),
-          publicId: dto.key,
-          fileName: dto.fileName,
-          mimeType: file.type,
-          size: file.size,
-          duration: dto.duration,
-        },
-      }));
+    const saved = await this.prismaService.media.findFirst({
+      where: { tenantId, publicId: dto.key },
+      omit: mediaSecrets,
+    });
+
+    // The video cannot be played until it is converted (status READY).
+    // Saving one whose conversion failed tries it again.
+    const media = !saved
+      ? await this.prismaService.media.create({
+          data: {
+            tenantId,
+            type: MediaType.VIDEO,
+            provider: MediaProvider.BACKBLAZE,
+            url: this.storageService.objectUrl(dto.key),
+            publicId: dto.key,
+            fileName: dto.fileName,
+            mimeType: file.type,
+            size: file.size,
+            duration: dto.duration,
+            status: MediaStatus.PROCESSING,
+          },
+          omit: mediaSecrets,
+        })
+      : saved.status === MediaStatus.FAILED
+        ? await this.prismaService.media.update({
+            where: { id: saved.id },
+            data: { status: MediaStatus.PROCESSING },
+            omit: mediaSecrets,
+          })
+        : saved;
+    if (media !== saved) {
+      this.videoProcessingService.enqueue(media.id);
+    }
 
     return {
-      message: 'Video saved successfully',
+      message: 'تم حفظ الفيديو بنجاح',
       // BigInt cannot be sent as JSON.
       media: { ...media, size: Number(media.size) },
     };
@@ -268,7 +339,7 @@ export class LessonsService {
       select: { tenantId: true, mediaId: true, videoId: true, videoType: true },
     });
     if (!lesson) {
-      throw new NotFoundException(`Lesson #${id} not found`);
+      throw new NotFoundException(`الدرس رقم ${id} غير موجود`);
     }
 
     // Replacing the video goes through the media table as well.
@@ -295,7 +366,7 @@ export class LessonsService {
     }
 
     return {
-      message: 'Lesson updated successfully',
+      message: 'تم تحديث الدرس بنجاح',
       lesson: await this.findOne(id, user),
     };
   }
@@ -311,21 +382,21 @@ export class LessonsService {
       },
     });
     if (!lesson) {
-      throw new NotFoundException(`Lesson #${id} not found`);
+      throw new NotFoundException(`الدرس رقم ${id} غير موجود`);
     }
 
     // The schema has no cascading deletes, and deleting would wipe student
     // progress, so a lesson in use is archived, not deleted.
     if (lesson._count.progress || lesson._count.exams) {
       throw new ConflictException(
-        'This lesson has student progress or exams. Archive it instead.',
+        'هذا الدرس مرتبط بتقدم طلاب أو اختبارات. قم بأرشفته بدلاً من حذفه.',
       );
     }
 
     await this.prismaService.lesson.delete({ where: { id } });
     await this.deleteVideo(lesson);
 
-    return { message: 'Lesson deleted successfully', id };
+    return { message: 'تم حذف الدرس بنجاح', id };
   }
 
   // An academy admin may only use a course of their own tenant.
@@ -338,7 +409,7 @@ export class LessonsService {
       select: { id: true, tenantId: true },
     });
     if (!course) {
-      throw new NotFoundException(`Course #${courseId} not found`);
+      throw new NotFoundException(`الكورس رقم ${courseId} غير موجود`);
     }
     return course;
   }
@@ -357,12 +428,12 @@ export class LessonsService {
     });
     if (!media) {
       throw new BadRequestException(
-        `Video #${mediaId} not found. Upload the video first.`,
+        `الفيديو رقم ${mediaId} غير موجود. قم برفع الفيديو أولاً.`,
       );
     }
     if (media.lesson) {
       throw new ConflictException(
-        `Video #${mediaId} is already used by lesson #${media.lesson.id}`,
+        `الفيديو رقم ${mediaId} مستخدم بالفعل في الدرس رقم ${media.lesson.id}`,
       );
     }
     return media;
@@ -383,6 +454,7 @@ export class LessonsService {
     }
     try {
       await this.storageService.delete(lesson.videoId);
+      await this.storageService.deletePrefix(hlsPrefix(lesson.videoId));
     } catch (error) {
       this.logger.warn(`Could not delete video ${lesson.videoId}: ${error}`);
     }
@@ -408,7 +480,7 @@ export class LessonsService {
 
   private requireTenantId(user: AuthUser): number {
     if (!user.tenantId) {
-      throw new ForbiddenException('You are not assigned to an academy');
+      throw new ForbiddenException('أنت غير مرتبط بأي أكاديمية');
     }
     return user.tenantId;
   }

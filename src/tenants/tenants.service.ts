@@ -38,12 +38,12 @@ async create(createTenantDto: CreateTenantDto, templateId: string) {
     });
 
     return {
-      message: 'Tenant and academy created successfully',
+      message: 'تم إنشاء المستأجر والأكاديمية بنجاح',
       tenant,
     };
   } catch (error) {
     console.error(error);
-    throw new BadRequestException('Failed to create tenant and academy');
+    throw new BadRequestException('فشل إنشاء المستأجر والأكاديمية');
   }
 }
 

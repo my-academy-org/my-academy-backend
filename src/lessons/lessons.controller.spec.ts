@@ -3,6 +3,7 @@ import { LessonsController } from './lessons.controller.js';
 import { LessonsService } from './lessons.service.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { StorageService } from '../storage/storage.service.js';
+import { VideoProcessingService } from './video-processing.service.js';
 
 describe('LessonsController', () => {
   let controller: LessonsController;
@@ -14,6 +15,7 @@ describe('LessonsController', () => {
         LessonsService,
         { provide: PrismaService, useValue: {} },
         { provide: StorageService, useValue: {} },
+        { provide: VideoProcessingService, useValue: {} },
       ],
     }).compile();
 

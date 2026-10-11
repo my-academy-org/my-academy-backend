@@ -24,7 +24,7 @@ export class RolesGuard implements CanActivate {
     if (requiredRoles.includes(user.role)) {
       return true;
     } else {
-      throw new ForbiddenException('you do not have permission to access this resource');
+      throw new ForbiddenException('ليس لديك صلاحية للوصول إلى هذا المورد');
     }
   }
 }

@@ -38,14 +38,14 @@ export class CoursesService {
     // an academy admin always creates inside their own tenant.
     if (user.role === UserRole.SUPER_ADMIN) {
       if (!requestedTenantId) {
-        throw new BadRequestException('tenantId is required');
+        throw new BadRequestException('معرّف المستأجر (tenantId) مطلوب');
       }
       const tenant = await this.prismaService.tenant.findUnique({
         where: { id: requestedTenantId },
         select: { id: true },
       });
       if (!tenant) {
-        throw new NotFoundException(`Tenant #${requestedTenantId} not found`);
+        throw new NotFoundException(`المستأجر رقم ${requestedTenantId} غير موجود`);
       }
       tenantId = tenant.id;
     } else {
@@ -57,7 +57,7 @@ export class CoursesService {
       select: courseSelect,
     });
 
-    return { message: 'Course created successfully', course };
+    return { message: 'تم إنشاء الكورس بنجاح', course };
   }
 
   async findAll(query: QueryCoursesDto, user: AuthUser) {
@@ -100,7 +100,7 @@ export class CoursesService {
     });
 
     if (!course) {
-      throw new NotFoundException(`Course #${id} not found`);
+      throw new NotFoundException(`الكورس رقم ${id} غير موجود`);
     }
 
     return course;
@@ -112,11 +112,11 @@ export class CoursesService {
       data: updateCourseDto,
     });
     if (!count) {
-      throw new NotFoundException(`Course #${id} not found`);
+      throw new NotFoundException(`الكورس رقم ${id} غير موجود`);
     }
 
     return {
-      message: 'Course updated successfully',
+      message: 'تم تحديث الكورس بنجاح',
       course: await this.findOne(id, user),
     };
   }
@@ -136,20 +136,20 @@ export class CoursesService {
       },
     });
     if (!course) {
-      throw new NotFoundException(`Course #${id} not found`);
+      throw new NotFoundException(`الكورس رقم ${id} غير موجود`);
     }
 
     // The schema has no cascading deletes, and deleting would wipe student
     // enrollments, so a course in use is archived, not deleted.
     if (Object.values(course._count).some(Boolean)) {
       throw new ConflictException(
-        'This course has lessons, exams, enrollments or enrollment codes. Archive it instead.',
+        'هذا الكورس يحتوي على دروس أو اختبارات أو تسجيلات أو أكواد تسجيل. قم بأرشفته بدلاً من حذفه.',
       );
     }
 
     await this.prismaService.course.delete({ where: { id } });
 
-    return { message: 'Course deleted successfully', id };
+    return { message: 'تم حذف الكورس بنجاح', id };
   }
 
   // Limits a query to what the user may see: a super admin everything, an
@@ -167,7 +167,7 @@ export class CoursesService {
 
   private requireTenantId(user: AuthUser): number {
     if (!user.tenantId) {
-      throw new ForbiddenException('You are not assigned to an academy');
+      throw new ForbiddenException('أنت غير مرتبط بأي أكاديمية');
     }
     return user.tenantId;
   }

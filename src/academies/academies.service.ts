@@ -154,7 +154,7 @@ export class AcademiesService {
     });
 
     if (!academy) {
-      throw new NotFoundException(`Academy #${id} not found`);
+      throw new NotFoundException(`الأكاديمية رقم ${id} غير موجودة`);
     }
 
     const { description, phone, email, address, updatedAt, landingPage } =
@@ -183,7 +183,7 @@ export class AcademiesService {
         select: { id: true },
       });
       if (!template) {
-        throw new BadRequestException(`Template #${templateId} not found`);
+        throw new BadRequestException(`القالب رقم ${templateId} غير موجود`);
       }
     }
 
@@ -202,13 +202,13 @@ export class AcademiesService {
         error instanceof Prisma.PrismaClientKnownRequestError &&
         error.code === 'P2002'
       ) {
-        throw new ConflictException(`Slug "${slug}" is already taken`);
+        throw new ConflictException(`الرابط "${slug}" مستخدم بالفعل`);
       }
       throw error;
     }
 
     return {
-      message: 'Academy updated successfully',
+      message: 'تم تحديث الأكاديمية بنجاح',
       academy: await this.findOne(id),
     };
   }
@@ -241,8 +241,8 @@ export class AcademiesService {
     return {
       message:
         status === TenantStatus.ACTIVE
-          ? 'Academy activated successfully'
-          : 'Academy suspended successfully',
+          ? 'تم تفعيل الأكاديمية بنجاح'
+          : 'تم إيقاف الأكاديمية بنجاح',
       id,
       status,
     };
@@ -276,7 +276,7 @@ export class AcademiesService {
       prisma.tenant.delete({ where: { id: tenantId } }),
     ]);
 
-    return { message: 'Academy deleted successfully', id };
+    return { message: 'تم حذف الأكاديمية بنجاح', id };
   }
 
   // returns the tenantId of the academy, or throws NotFoundException if the academy does not exist.
@@ -286,7 +286,7 @@ export class AcademiesService {
       select: { tenantId: true },
     });
     if (!academy) {
-      throw new NotFoundException(`Academy #${id} not found`);
+      throw new NotFoundException(`الأكاديمية رقم ${id} غير موجودة`);
     }
     return academy.tenantId;
   }

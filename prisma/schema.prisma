@@ -80,6 +80,13 @@ enum MediaProvider {
   BACKBLAZE
 }
 
+// A Backblaze video is not playable until it is converted to encrypted HLS.
+enum MediaStatus {
+  PROCESSING
+  READY
+  FAILED
+}
+
 enum LessonProgressStatus {
   NOT_STARTED
   IN_PROGRESS
@@ -504,6 +511,13 @@ model Media {
   // Bytes: videos can be larger than an Int holds.
   size          BigInt?
   duration      Int?
+
+  status        MediaStatus   @default(READY)
+  // Encrypted HLS copy of a video: the AES-128 key and the playlist (the
+  // segments are files next to the original). Never returned to clients
+  // with the row.
+  hlsKey        Bytes?        @db.Binary(16)
+  hlsPlaylist   String?       @db.MediumText
 
   createdAt     DateTime      @default(now())
 

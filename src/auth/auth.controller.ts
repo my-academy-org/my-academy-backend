@@ -39,7 +39,7 @@ export class AuthController {
   @Post('logout')
   logout(@Res({ passthrough: true }) res: Response) {
     res.clearCookie(AUTH_COOKIE, authCookieOptions());
-    return { message: 'Logout successful' };
+    return { message: 'تم تسجيل الخروج بنجاح' };
   }
 
   @UseGuards(AuthGuard('jwt'))

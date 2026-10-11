@@ -18,7 +18,7 @@ export class CreateVideoUploadUrlDto {
   @MaxLength(191)
   fileName: string;
 
-  @Matches(/^video\/[\w.+-]+$/, { message: 'contentType must be a video type' })
+  @Matches(/^video\/[\w.+-]+$/, { message: 'نوع الملف (contentType) يجب أن يكون فيديو' })
   contentType: string;
 }
 

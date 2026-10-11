@@ -79,7 +79,7 @@ export class UsersService {
 
     if (!existingTenant || existingTenant.status !== 'ACTIVE') {
       throw new UnprocessableEntityException(
-        'Tenant is not active or does not exist',
+        'المستأجر غير نشط أو غير موجود',
       );
     }
 
@@ -90,7 +90,7 @@ export class UsersService {
 
     if (existingAdmin) {
       throw new UnprocessableEntityException(
-        'This academy already has an admin',
+        'هذه الأكاديمية لديها مدير بالفعل',
       );
     }
 
@@ -98,7 +98,7 @@ export class UsersService {
 
     if (externalUser) {
       throw new UnprocessableEntityException(
-        'OTP already sent. Please verify within 5 minutes.',
+        'تم إرسال رمز التحقق بالفعل. يرجى التحقق خلال 5 دقائق.',
       );
     }
  
@@ -135,7 +135,7 @@ export class UsersService {
     };
     await this.mailService.sendMail(emailOptions);
     return {
-      message: 'OTP sent to email. Please verify within 5 minutes.',
+      message: 'تم إرسال رمز التحقق إلى البريد الإلكتروني. يرجى التحقق خلال 5 دقائق.',
     };
   }
 
@@ -201,7 +201,7 @@ export class UsersService {
       });
 
       return {
-        message: 'Academy admin updated successfully',
+        message: 'تم تحديث مدير الأكاديمية بنجاح',
         admin: this.toAcademyAdminItem(admin),
       };
     } catch (error) {
@@ -209,7 +209,7 @@ export class UsersService {
         error instanceof Prisma.PrismaClientKnownRequestError &&
         error.code === 'P2002'
       ) {
-        throw new ConflictException(`Email "${dto.email}" is already in use`);
+        throw new ConflictException(`البريد الإلكتروني "${dto.email}" مستخدم بالفعل`);
       }
       throw error;
     }
@@ -221,7 +221,7 @@ export class UsersService {
 
     if (admin.status !== UserStatus.INACTIVE) {
       throw new UnprocessableEntityException(
-        'Invitation can only be resent to an admin who has not logged in yet',
+        'يمكن إعادة إرسال الدعوة فقط لمدير لم يسجل الدخول بعد',
       );
     }
 
@@ -241,7 +241,7 @@ export class UsersService {
                   Password:${password}`,
     });
 
-    return { message: 'Invitation resent successfully' };
+    return { message: 'تمت إعادة إرسال الدعوة بنجاح' };
   }
 
   async setAcademyAdminStatus(
@@ -256,7 +256,7 @@ export class UsersService {
       academy?.tenant.status === TenantStatus.SUSPENDED
     ) {
       throw new UnprocessableEntityException(
-        'The academy is suspended. Activate the academy to restore its admin.',
+        'الأكاديمية موقوفة. قم بتفعيل الأكاديمية لإعادة تفعيل مديرها.',
       );
     }
 
@@ -265,8 +265,8 @@ export class UsersService {
     return {
       message:
         status === UserStatus.ACTIVE
-          ? 'Account activated successfully'
-          : 'Account suspended successfully',
+          ? 'تم تفعيل الحساب بنجاح'
+          : 'تم إيقاف الحساب بنجاح',
       id,
       status,
     };
@@ -278,7 +278,7 @@ export class UsersService {
       select: academyAdminSelect,
     });
     if (!admin) {
-      throw new NotFoundException(`Academy admin #${id} not found`);
+      throw new NotFoundException(`مدير الأكاديمية رقم ${id} غير موجود`);
     }
     return admin;
   }

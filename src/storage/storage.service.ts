@@ -3,11 +3,11 @@ import {
   DeleteObjectCommand,
   GetObjectCommand,
   HeadObjectCommand,
+  ListObjectsV2Command,
   PutObjectCommand,
   S3Client,
 } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
-import type { Readable } from 'node:stream';
 import 'dotenv/config';
 
 // Backblaze B2 through its S3-compatible API.
@@ -21,7 +21,7 @@ export class StorageService {
       const keyId = process.env.B2_KEY_ID;
       const applicationKey = process.env.B2_APPLICATION_KEY;
       if (!keyId || !applicationKey || !process.env.B2_BUCKET) {
-        throw new ServiceUnavailableException('File storage is not configured');
+        throw new ServiceUnavailableException('خدمة تخزين الملفات غير مهيأة');
       }
 
       this.client = new S3Client({
@@ -53,7 +53,7 @@ export class StorageService {
   }
 
   // Where the object lives. The bucket is private, so this is a reference,
-  // not a playable link: the file is only served through read().
+  // not a playable link: the file is only served through getDownloadUrl().
   objectUrl(key: string) {
     return `${this.endpoint}/${this.bucket}/${key}`;
   }
@@ -71,29 +71,14 @@ export class StorageService {
     );
   }
 
-  // Opens the object for reading, optionally only a byte range of it (the
-  // value of an HTTP Range header). Returns null when it does not exist or
-  // the range is outside the file.
-  async read(key: string, range?: string) {
-    try {
-      const object = await this.s3.send(
-        new GetObjectCommand({ Bucket: this.bucket, Key: key, Range: range }),
-      );
-      return {
-        body: object.Body as Readable,
-        size: object.ContentLength,
-        type: object.ContentType,
-        // Only set when a range was served.
-        range: object.ContentRange,
-      };
-    } catch (error) {
-      const status = (error as { $metadata?: { httpStatusCode?: number } })
-        .$metadata?.httpStatusCode;
-      if (status === 404 || status === 416) {
-        return null;
-      }
-      throw error;
-    }
+  // URL the browser GETs the file from, straight from Backblaze (Range
+  // requests included). Signed locally: no request is made to Backblaze.
+  getDownloadUrl(key: string, expiresIn: number) {
+    return getSignedUrl(
+      this.s3,
+      new GetObjectCommand({ Bucket: this.bucket, Key: key }),
+      { expiresIn },
+    );
   }
 
   // Returns null when the object does not exist.
@@ -112,9 +97,41 @@ export class StorageService {
     }
   }
 
+  async upload(key: string, body: Buffer, contentType: string) {
+    await this.s3.send(
+      new PutObjectCommand({
+        Bucket: this.bucket,
+        Key: key,
+        Body: body,
+        ContentType: contentType,
+      }),
+    );
+  }
+
   async delete(key: string) {
     await this.s3.send(
       new DeleteObjectCommand({ Bucket: this.bucket, Key: key }),
     );
+  }
+
+  // Deletes every object whose key starts with `prefix`.
+  async deletePrefix(prefix: string) {
+    let token: string | undefined;
+    do {
+      const page = await this.s3.send(
+        new ListObjectsV2Command({
+          Bucket: this.bucket,
+          Prefix: prefix,
+          ContinuationToken: token,
+        }),
+      );
+      const keys = (page.Contents ?? []).flatMap((o) => (o.Key ? [o.Key] : []));
+      // One by one: a bulk delete has to send the checksum header that the
+      // client is set up to leave out.
+      for (let i = 0; i < keys.length; i += 10) {
+        await Promise.all(keys.slice(i, i + 10).map((key) => this.delete(key)));
+      }
+      token = page.IsTruncated ? page.NextContinuationToken : undefined;
+    } while (token);
   }
 }

@@ -23,7 +23,7 @@ export class UpdateAcademyDto {
   @IsString()
   @MaxLength(63)
   @Matches(/^[a-z0-9]+(-[a-z0-9]+)*$/, {
-    message: 'slug may only contain lowercase letters, numbers and hyphens',
+    message: 'الرابط (slug) يجب أن يحتوي على حروف إنجليزية صغيرة وأرقام وشرطات فقط',
   })
   slug?: string;
 

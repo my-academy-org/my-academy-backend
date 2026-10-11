@@ -31,7 +31,7 @@ export class LandingPageService {
     id: number,
   ) {
     if (!user.tenantId && user.role !== UserRole.SUPER_ADMIN) {
-      throw new ForbiddenException('You are not assigned to an academy');
+      throw new ForbiddenException('أنت غير مرتبط بأي أكاديمية');
     }
 
     // A super admin has no tenant and may create a landing page for any
@@ -49,18 +49,18 @@ export class LandingPageService {
     });
 
     if (!academy) {
-      throw new NotFoundException('Academy not found');
+      throw new NotFoundException('الأكاديمية غير موجودة');
     }
 
     if (academy.landingPage) {
-      throw new ConflictException('This academy already has a landing page');
+      throw new ConflictException('هذه الأكاديمية لديها صفحة هبوط بالفعل');
     }
 
     const userPlan = academy.tenant;
 
     if (userPlan?.plan === 'BASIC'&& user.role !== UserRole.SUPER_ADMIN) {
       throw new ForbiddenException(
-        'Your current plan does not allow creating a landing page. Please upgrade your plan to create a landing page.',
+        'باقتك الحالية لا تسمح بإنشاء صفحة هبوط. قم بترقية الباقة لإنشاء صفحة هبوط.',
       );
     }
 
@@ -68,7 +68,7 @@ export class LandingPageService {
       data: { ...createLandingPageDto, academyId: academy.id },
     });
 
-    return { message: 'Landing page created successfully', landingPage };
+    return { message: 'تم إنشاء صفحة الهبوط بنجاح', landingPage };
   }
 
   findAll(user: AuthUser) {
@@ -142,16 +142,16 @@ export class LandingPageService {
     });
 
     if (!tenant) {
-      throw new NotFoundException(`Academy "${slug}" not found`);
+      throw new NotFoundException(`الأكاديمية "${slug}" غير موجودة`);
     }
 
     if (tenant.status !== TenantStatus.ACTIVE) {
-      throw new ForbiddenException(`Academy "${slug}" is not available`);
+      throw new ForbiddenException(`الأكاديمية "${slug}" غير متاحة`);
     }
 
     const { academy } = tenant;
     if (!academy) {
-      throw new NotFoundException(`Tenant "${slug}" has no academy yet`);
+      throw new NotFoundException(`المستأجر "${slug}" ليس لديه أكاديمية بعد`);
     }
 
     const { template, landingPage, ...academyInfo } = academy;
@@ -187,10 +187,10 @@ export class LandingPageService {
       data: updateLandingPageDto,
     });
     if (!count) {
-      throw new NotFoundException(`Landing page #${id} not found`);
+      throw new NotFoundException(`صفحة الهبوط رقم ${id} غير موجودة`);
     }
 
-    return { message: 'Landing page updated successfully' };
+    return { message: 'تم تحديث صفحة الهبوط بنجاح' };
   }
 
   async remove(id: number, user: AuthUser) {
@@ -204,15 +204,15 @@ export class LandingPageService {
       where,
     });
     if (!count) {
-      throw new NotFoundException(`Landing page #${id} not found`);
+      throw new NotFoundException(`صفحة الهبوط رقم ${id} غير موجودة`);
     }
 
-    return { message: 'Landing page deleted successfully' };
+    return { message: 'تم حذف صفحة الهبوط بنجاح' };
   }
 
   private tenantFilter(user: AuthUser): Prisma.LandingPageWhereInput {
     if (!user.tenantId) {
-      throw new ForbiddenException('You are not assigned to an academy');
+      throw new ForbiddenException('أنت غير مرتبط بأي أكاديمية');
     }
     return { academy: { tenantId: user.tenantId } };
   }

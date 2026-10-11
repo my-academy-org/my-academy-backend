@@ -8,13 +8,11 @@ import {
   Delete,
   Query,
   Req,
-  Res,
-  Headers,
+  Header,
+  StreamableFile,
   UseGuards,
   ParseIntPipe,
 } from '@nestjs/common';
-import type { Response } from 'express';
-import { pipeline } from 'node:stream';
 import { AuthGuard } from '@nestjs/passport';
 import { LessonsService } from './lessons.service.js';
 import { CreateLessonDto } from './dto/create-lesson.dto.js';
@@ -74,26 +72,30 @@ export class LessonsController {
     return this.lessonsService.findOne(id, req.user);
   }
 
-
+  // The link the player uses: an HLS playlist that only works with the
+  // user's own login. The segments it lists are served by Backblaze.
   @Get(':id/video')
   @Roles('SUPER_ADMIN', 'ACADEMY_ADMIN', 'STUDENT')
-  async streamVideo(
+  @Header('Content-Type', 'application/vnd.apple.mpegurl')
+  @Header('Cache-Control', 'private, no-store')
+  getVideoPlaylist(
     @Param('id', ParseIntPipe) id: number,
-    @Headers('range') range: string | undefined,
     @Req() req: { user: AuthUser },
-    @Res() res: Response,
   ) {
-    const video = await this.lessonsService.openVideo(id, req.user, range);
+    return this.lessonsService.getVideoPlaylist(id, req.user);
+  }
 
-    res.status(video.range ? 206 : 200).set({
-      'Content-Type': video.type ?? 'application/octet-stream',
-      'Accept-Ranges': 'bytes',
-      'Cache-Control': 'private, no-store',
-      ...(video.size !== undefined && { 'Content-Length': String(video.size) }),
-      ...(video.range && { 'Content-Range': video.range }),
-    });
-    // Stops reading from storage as soon as the player disconnects.
-    pipeline(video.body, res, () => {});
+  // The key the player decrypts the video with (the playlist points here).
+  @Get(':id/video/key')
+  @Roles('SUPER_ADMIN', 'ACADEMY_ADMIN', 'STUDENT')
+  @Header('Cache-Control', 'private, no-store')
+  async getVideoKey(
+    @Param('id', ParseIntPipe) id: number,
+    @Req() req: { user: AuthUser },
+  ) {
+    return new StreamableFile(
+      await this.lessonsService.getVideoKey(id, req.user),
+    );
   }
 
   @Patch(':id')

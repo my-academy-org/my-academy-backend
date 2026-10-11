@@ -1,7 +1,12 @@
 import { NestFactory } from '@nestjs/core';
 import { AppModule, ObserveInstrument } from './app.module.js';
 import { ValidationPipe } from '@nestjs/common';
+import { HttpAdapterHost } from '@nestjs/core';
 import cookieParser from 'cookie-parser';
+import {
+  ArabicExceptionFilter,
+  arabicValidationExceptionFactory,
+} from './helpers/arabic-errors.js';
 
 async function bootstrap() {
   const app = await NestFactory.create(AppModule, {
@@ -13,7 +18,13 @@ async function bootstrap() {
       whitelist: true,
       forbidNonWhitelisted: true,
       transform: true,
+      exceptionFactory: arabicValidationExceptionFactory,
     }),
+  );
+
+  // Every error message that reaches a client is in Arabic.
+  app.useGlobalFilters(
+    new ArabicExceptionFilter(app.get(HttpAdapterHost).httpAdapter),
   );
 
 

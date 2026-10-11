@@ -52,7 +52,7 @@ export class EnrollmentsService {
       select: { id: true, tenantId: true },
     });
     if (!course) {
-      throw new NotFoundException(`Course #${courseId} not found`);
+      throw new NotFoundException(`الكورس رقم ${courseId} غير موجود`);
     }
 
     const student = await this.prismaService.user.findFirst({
@@ -64,7 +64,7 @@ export class EnrollmentsService {
       select: { id: true },
     });
     if (!student) {
-      throw new NotFoundException(`Student #${studentId} not found`);
+      throw new NotFoundException(`الطالب رقم ${studentId} غير موجود`);
     }
 
     const enrollment = await this.enroll(this.prismaService, {
@@ -73,7 +73,7 @@ export class EnrollmentsService {
       courseId: course.id,
     });
 
-    return { message: 'Student enrolled successfully', enrollment };
+    return { message: 'تم تسجيل الطالب بنجاح', enrollment };
   }
 
   // A student enrolls themselves in a course with an enrollment code.
@@ -89,14 +89,15 @@ export class EnrollmentsService {
         course: { select: { status: true } },
       },
     });
+
     if (!enrollmentCode) {
-      throw new NotFoundException('Invalid enrollment code');
+      throw new NotFoundException('كود التسجيل غير صحيح');
     }
     if (enrollmentCode.status !== EnrollmentCodeStatus.AVAILABLE) {
-      throw new ConflictException('This enrollment code is no longer valid');
+      throw new ConflictException('كود التسجيل لم يعد صالحاً');
     }
     if (enrollmentCode.course.status !== CourseStatus.PUBLISHED) {
-      throw new ConflictException('This course is not available');
+      throw new ConflictException('هذا الكورس غير متاح');
     }
 
     const enrollment = await this.prismaService.$transaction(async (tx) => {
@@ -113,8 +114,9 @@ export class EnrollmentsService {
           usedAt: new Date(),
         },
       });
+      
       if (!count) {
-        throw new ConflictException('This enrollment code is no longer valid');
+        throw new ConflictException('كود التسجيل لم يعد صالحاً');
       }
 
       // A failure here rolls the code back to AVAILABLE.
@@ -126,7 +128,7 @@ export class EnrollmentsService {
       });
     });
 
-    return { message: 'Enrolled successfully', enrollment };
+    return { message: 'تم التسجيل في الكورس بنجاح', enrollment };
   }
 
   async findAll(query: QueryEnrollmentsDto, user: AuthUser) {
@@ -167,7 +169,7 @@ export class EnrollmentsService {
     });
 
     if (!enrollment) {
-      throw new NotFoundException(`Enrollment #${id} not found`);
+      throw new NotFoundException(`التسجيل رقم ${id} غير موجود`);
     }
 
     return enrollment;
@@ -188,11 +190,11 @@ export class EnrollmentsService {
       },
     });
     if (!count) {
-      throw new NotFoundException(`Enrollment #${id} not found`);
+      throw new NotFoundException(`التسجيل رقم ${id} غير موجود`);
     }
 
     return {
-      message: 'Enrollment updated successfully',
+      message: 'تم تحديث التسجيل بنجاح',
       enrollment: await this.findOne(id, user),
     };
   }
@@ -202,10 +204,10 @@ export class EnrollmentsService {
       where: { id, ...this.scope(user) },
     });
     if (!count) {
-      throw new NotFoundException(`Enrollment #${id} not found`);
+      throw new NotFoundException(`التسجيل رقم ${id} غير موجود`);
     }
 
-    return { message: 'Enrollment deleted successfully', id };
+    return { message: 'تم حذف التسجيل بنجاح', id };
   }
 
 
@@ -219,7 +221,7 @@ export class EnrollmentsService {
     });
 
     if (existing && existing.status !== EnrollmentStatus.CANCELLED) {
-      throw new ConflictException('Student is already enrolled in this course');
+      throw new ConflictException('الطالب مسجل بالفعل في هذا الكورس');
     }
 
     if (existing) {
@@ -247,7 +249,7 @@ export class EnrollmentsService {
         error.code === 'P2002'
       ) {
         throw new ConflictException(
-          'Student is already enrolled in this course',
+          'الطالب مسجل بالفعل في هذا الكورس',
         );
       }
       throw error;
@@ -268,7 +270,7 @@ export class EnrollmentsService {
 
   private requireTenantId(user: AuthUser): number {
     if (!user.tenantId) {
-      throw new ForbiddenException('You are not assigned to an academy');
+      throw new ForbiddenException('أنت غير مرتبط بأي أكاديمية');
     }
     return user.tenantId;
   }

@@ -34,20 +34,20 @@ export class AuthService {
     });
 
     if (!existingTenant) {
-      throw new BadRequestException('Invalid tenant ID');
+      throw new BadRequestException('معرّف الأكاديمية غير صحيح');
     }
 
     if (existingTenant.status !== 'ACTIVE') {
-      throw new ForbiddenException('This academy is not available');
+      throw new ForbiddenException('هذه الأكاديمية غير متاحة');
     }
 
     if (existingUser) {
-      throw new BadRequestException('user with this email already exists');
+      throw new BadRequestException('يوجد مستخدم بهذا البريد الإلكتروني بالفعل');
     }
     const existingOtp = await this.redis.get(`student:${dto.email}`);
 
     if (existingOtp) {
-      throw new UnprocessableEntityException('OTP already sent for this email');
+      throw new UnprocessableEntityException('تم إرسال رمز التحقق إلى هذا البريد الإلكتروني بالفعل');
     }
 
     const hashedPassword = bcrypt.hashSync(dto.password, 10);
@@ -101,7 +101,7 @@ export class AuthService {
 
     return {
       message:
-        'Student account created successfully. Please check your email for verification.',
+        'تم إنشاء حساب الطالب بنجاح. يرجى مراجعة بريدك الإلكتروني للتحقق.',
     };
   }
 
@@ -114,7 +114,7 @@ export class AuthService {
       });
 
       if (!user) {
-        throw new UnauthorizedException('Invalid email or password');
+        throw new UnauthorizedException('البريد الإلكتروني أو كلمة المرور غير صحيحة');
       }
 
       const isPasswordValid = await bcrypt.compare(
@@ -123,11 +123,11 @@ export class AuthService {
       );
 
       if (!isPasswordValid) {
-        throw new UnauthorizedException('Invalid email or password');
+        throw new UnauthorizedException('البريد الإلكتروني أو كلمة المرور غير صحيحة');
       }
 
       if (user.status === 'SUSPENDED') {
-        throw new ForbiddenException('Your account is suspended');
+        throw new ForbiddenException('حسابك موقوف');
       }
 
       // An invited academy admin stays INACTIVE until the first login.
@@ -149,7 +149,7 @@ export class AuthService {
       );
 
       return {
-        message: 'Login successful',
+        message: 'تم تسجيل الدخول بنجاح',
         token,
         user: {
           id: user.id,
@@ -164,7 +164,7 @@ export class AuthService {
 
       console.error('LOGIN ERROR:', error);
 
-      throw new UnauthorizedException('Invalid email or password');
+      throw new UnauthorizedException('البريد الإلكتروني أو كلمة المرور غير صحيحة');
     }
   }
 
@@ -182,11 +182,11 @@ export class AuthService {
     });
 
     if (!user) {
-      throw new UnauthorizedException('Invalid session');
+      throw new UnauthorizedException('الجلسة غير صالحة');
     }
 
     if (user.status === 'SUSPENDED') {
-      throw new ForbiddenException('Your account is suspended');
+      throw new ForbiddenException('حسابك موقوف');
     }
 
     return { user };
@@ -196,13 +196,13 @@ export class AuthService {
     const existingOtp = await this.redis.get(`student:${email}`);
 
     if (!existingOtp) {
-      throw new BadRequestException('OTP has expired');
+      throw new BadRequestException('انتهت صلاحية رمز التحقق');
     }
 
     const parsedOtp = JSON.parse(existingOtp);
 
     if (parsedOtp.otp !== otp) {
-      throw new BadRequestException('Invalid OTP');
+      throw new BadRequestException('رمز التحقق غير صحيح');
     }
 
     const hashedPassword = parsedOtp.password;
@@ -219,7 +219,7 @@ export class AuthService {
 
     return {
       message:
-        'Email verified successfully. your account has been activated. You can now log in.',
+        'تم التحقق من البريد الإلكتروني بنجاح وتفعيل حسابك. يمكنك الآن تسجيل الدخول.',
     };
   }
 
@@ -227,12 +227,12 @@ export class AuthService {
     const existingOtp = await this.redis.get(`otp:${email}`);
 
     if (!existingOtp) {
-      throw new UnprocessableEntityException('OTP has expired');
+      throw new UnprocessableEntityException('انتهت صلاحية رمز التحقق');
     }
     const parsedOtp = JSON.parse(existingOtp);
 
     if (parsedOtp.otp !== otp) {
-      throw new UnprocessableEntityException('Invalid OTP');
+      throw new UnprocessableEntityException('رمز التحقق غير صحيح');
     }
     const password = Math.random().toString(36).slice(-8);
     const hashedPassword = await bcrypt.hash(password, 10);
@@ -273,7 +273,7 @@ export class AuthService {
 
       return {
         message:
-          'email verified successfully, account created. Please check your email for login details.',
+          'تم التحقق من البريد الإلكتروني وإنشاء الحساب بنجاح. يرجى مراجعة بريدك الإلكتروني للحصول على بيانات الدخول.',
       };
     }
   }

@@ -9,7 +9,6 @@ import { CoursesModule } from './courses/courses.module.js';
 import { LessonsModule } from './lessons/lessons.module.js';
 import { EnrollmentCodesModule } from './enrollment-codes/enrollment-codes.module.js';
 import { EnrollmentsModule } from './enrollments/enrollments.module.js';
-import { AttendanceModule } from './attendance/attendance.module.js';
 import { NotificationsModule } from './notifications/notifications.module.js';
 import { LandingPageModule } from './landing-page/landing-page.module.js';
 import { UploadsModule } from './uploads/uploads.module.js';
@@ -35,7 +34,6 @@ export const { ObserveModule, ObserveInstrument } = createObserveModule();
     LessonsModule,
     EnrollmentCodesModule,
     EnrollmentsModule,
-    AttendanceModule,
     NotificationsModule,
     LandingPageModule,
     UploadsModule,
