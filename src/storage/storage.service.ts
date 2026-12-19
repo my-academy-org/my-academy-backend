@@ -114,6 +114,28 @@ export class StorageService {
     );
   }
 
+  // Every object whose key starts with `prefix`, with its size in bytes.
+  async list(prefix: string) {
+    const objects = new Map<string, number>();
+    let token: string | undefined;
+    do {
+      const page = await this.s3.send(
+        new ListObjectsV2Command({
+          Bucket: this.bucket,
+          Prefix: prefix,
+          ContinuationToken: token,
+        }),
+      );
+      for (const object of page.Contents ?? []) {
+        if (object.Key) {
+          objects.set(object.Key, object.Size ?? 0);
+        }
+      }
+      token = page.IsTruncated ? page.NextContinuationToken : undefined;
+    } while (token);
+    return objects;
+  }
+
   // Deletes every object whose key starts with `prefix`.
   async deletePrefix(prefix: string) {
     let token: string | undefined;

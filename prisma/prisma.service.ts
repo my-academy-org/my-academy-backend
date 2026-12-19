@@ -21,6 +21,7 @@ export class PrismaService extends PrismaClient implements OnModuleInit {
       password: decodeURIComponent(database.password),
       database: database.pathname.slice(1),
       connectionLimit: 5,
+      allowPublicKeyRetrieval: true,
     });
 
     super({ adapter });

@@ -24,10 +24,8 @@ import type { AuthUser } from '../landing-page/landing-page.service.js';
 import { CreateLessonDto } from './dto/create-lesson.dto.js';
 import { UpdateLessonDto } from './dto/update-lesson.dto.js';
 import { QueryLessonsDto } from './dto/query-lessons.dto.js';
-import {
-  hlsPrefix,
-  VideoProcessingService,
-} from './video-processing.service.js';
+import { hlsPrefix } from '../video-processing/hls.js';
+import { VideoQueueService } from '../video-processing/video-queue.service.js';
 import {
   CreateVideoUploadUrlDto,
   SaveVideoDto,
@@ -77,7 +75,7 @@ export class LessonsService {
   constructor(
     private readonly prismaService: PrismaService,
     private readonly storageService: StorageService,
-    private readonly videoProcessingService: VideoProcessingService,
+    private readonly videoQueueService: VideoQueueService,
   ) {}
 
   async create(createLessonDto: CreateLessonDto, user: AuthUser) {
@@ -229,15 +227,27 @@ export class LessonsService {
       where: { id: lesson.mediaId },
       select: { status: true, hlsKey: true, hlsPlaylist: true },
     });
+    // The player polls this while the video converts: the body says how far
+    // it has got.
     if (media?.status === MediaStatus.FAILED) {
-      throw new ConflictException('تعذرت معالجة الفيديو');
+      throw new ConflictException({
+        statusCode: 409,
+        message: 'تعذرت معالجة الفيديو',
+        status: MediaStatus.FAILED,
+        progress: null,
+      });
     }
     if (
       media?.status !== MediaStatus.READY ||
       !media.hlsKey ||
       !media.hlsPlaylist
     ) {
-      throw new ConflictException('الفيديو ما زال قيد المعالجة');
+      throw new ConflictException({
+        statusCode: 409,
+        message: 'الفيديو ما زال قيد المعالجة',
+        status: MediaStatus.PROCESSING,
+        progress: await this.videoQueueService.getProgress(lesson.mediaId),
+      });
     }
     return {
       key: lesson.videoId,
@@ -320,12 +330,17 @@ export class LessonsService {
             omit: mediaSecrets,
           })
         : saved;
-    if (media !== saved) {
-      this.videoProcessingService.enqueue(media.id);
-    }
+    // Converted by the background worker. Queuing again while its job waits
+    // or runs does nothing; a video Redis missed is queued by the worker's
+    // reconcile pass, so saving still succeeds.
+    const queued =
+      media.status === MediaStatus.PROCESSING &&
+      (await this.videoQueueService.enqueue(media.id));
 
     return {
       message: 'تم حفظ الفيديو بنجاح',
+      // The video is waiting for (or in) conversion.
+      queued,
       // BigInt cannot be sent as JSON.
       media: { ...media, size: Number(media.size) },
     };

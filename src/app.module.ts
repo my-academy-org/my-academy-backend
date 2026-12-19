@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { BullModule } from '@nestjs/bullmq';
 import { createObserveModule } from '@nestjs/observe';
 import { AppController } from './app.controller.js';
 import { AppService } from './app.service.js';
@@ -17,16 +18,14 @@ import { PrismaModule } from '../prisma/prisma.module.js';
 import { MailModule } from './mail/mail.module.js';
 import { RedisModule } from './redis/redis.module.js';
 import { StorageModule } from './storage/storage.module.js';
+import { redisConnection } from './video-processing/video-queue.js';
 
 export const { ObserveModule, ObserveInstrument } = createObserveModule();
 
 @Module({
   imports: [
-    ObserveModule.forRoot({
-      appKey: '%Vxkbh3K$yu&mIMA',
-      appSecret: '4OApWvmd1CBHE$CKN^9I5aD0cmcKEZSxm&S&H%^c^MzMi',
-      serviceId: 'my-academy',
-    }),
+    // Queues only: the jobs run in the background worker (src/worker.ts).
+    BullModule.forRoot({ connection: redisConnection('api') }),
     AuthModule,
     UsersModule,
     AcademiesModule,

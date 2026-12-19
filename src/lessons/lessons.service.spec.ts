@@ -2,7 +2,7 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { LessonsService } from './lessons.service.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { StorageService } from '../storage/storage.service.js';
-import { VideoProcessingService } from './video-processing.service.js';
+import { VideoQueueService } from '../video-processing/video-queue.service.js';
 
 describe('LessonsService', () => {
   let service: LessonsService;
@@ -13,7 +13,7 @@ describe('LessonsService', () => {
         LessonsService,
         { provide: PrismaService, useValue: {} },
         { provide: StorageService, useValue: {} },
-        { provide: VideoProcessingService, useValue: {} },
+        { provide: VideoQueueService, useValue: {} },
       ],
     }).compile();
 
